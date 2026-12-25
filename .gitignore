@@ -1,0 +1,30 @@
+/.*/
+
+# Local scene files
+data/*.sog
+data/*.ply
+data/*.gsaf
+data/*.splat
+data/*.ksplat
+data/*.vox
+data/*.glb
+data/scenes.json
+data/checkpoints.json
+data/captures/
+
+# 临时与输出
+tmp/
+temp/
+dist/
+*.log
+*.tmp
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/settings.json
+
+/KylinGSstage.lnk

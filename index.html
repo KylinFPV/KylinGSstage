@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KylinGSstage · 三维场景巡检</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./engine/index.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="brand"><img class="brand-icon" src="./assets/favicon.svg" alt="" width="26" height="26" /><span class="brand-name">KylinGSstage</span><button id="version" type="button" title="查看更新记录（Changelog）" aria-haspopup="dialog" aria-expanded="false"></button><a class="author" href="https://space.bilibili.com/36780014/dynamic" target="_blank" rel="noopener noreferrer" title="作者 KylinFPV 的 B 站主页">by KylinFPV</a></div>
+      <div class="group" id="scene-group" title="场景">
+        <button id="btn-open-file" title="打开本地 .sog / .ply / .gsaf 场景">打开场景</button>
+        <button id="btn-supersplat" title="从 SuperSplat 场景 ID / 链接加载（公共 CDN 直连）">SuperSplat ID</button>
+        <button id="btn-ztx" title="从知天下作品 ID / 链接加载 SOG">知天下 ID</button>
+        <input id="file-input" type="file" accept=".sog,.ply,.gsaf,.splat,.ksplat,.spz,.lcc2" hidden />
+        <button id="btn-skybox" title="切换天空盒 / 纯色背景">背景</button>
+      </div>
+      <div class="group" id="camera-group" title="视角与相机模式">
+        <button class="mode" data-mode="orbit" title="环绕视角：围绕整个场景旋转/缩放">环绕</button>
+        <button class="mode" data-mode="fly" title="自由飞行：进入场景漫游">飞行</button>
+        <button class="mode" data-mode="walk" title="步行：贴地漫游（需碰撞数据）">步行</button>
+        <button id="btn-frame" title="按当前 FOV 把整个场景框入视野">框选全景</button>
+        <button id="btn-reset" title="回到初始视角（标准 FOV）">重置</button>
+      </div>
+      <div class="group" id="fov-group" title="视野角 FOV（度）：120°–135° 渐变为鱼眼，135° 起纯鱼眼，360° 全球面小行星">
+        <span class="group-label">视野</span>
+        <button class="preset" data-preset="planet" title="小行星：FOV 360° + 满强度鱼眼 + 俯视全球面">小行星</button>
+        <button class="preset" data-preset="ultra" title="超广角：FOV 150°">超广角</button>
+        <button class="preset" data-preset="wide" title="广角：FOV 95°">广角</button>
+        <button class="preset" data-preset="normal" title="标准：FOV 65°">标准</button>
+        <input id="fov-slider" type="range" min="30" max="360" step="1" value="115" title="拖动滑块或在画面上滚动滚轮调整 FOV（30°–360°）：平滑过渡到全鱼眼/小行星" />
+        <span id="fov-value">115°</span>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-toggle-sidebar" class="active" title="打开 / 关闭右侧面板">面板</button>
+        <div class="menu-wrap">
+          <button id="btn-more" title="更多工具" aria-haspopup="true" aria-expanded="false">更多 ▾</button>
+          <div id="more-menu" role="menu" hidden>
+            <button id="btn-toggle-objects" role="menuitem" title="显示 / 隐藏已添加的 3D 物体（所有视角可用）">显示物体</button>
+            <button id="btn-screenshot" role="menuitem" title="保存当前画面为 PNG">截图</button>
+            <button id="btn-fullscreen" role="menuitem" title="全屏">全屏</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div id="stage">
+        <div id="viewport"></div>
+        <div id="online-loading" role="status" aria-live="polite" hidden>
+          <span class="loading-spinner" aria-hidden="true"></span><span id="online-load-text"></span>
+        </div>
+        <div id="edit-tip" class="tip-top" hidden>编辑 · 点击选中 · 拖坐标轴/物体移动 · G 位置 / R 旋转 / S 大小 · F 聚焦 · Ctrl+D 复制 · Ctrl+Z 撤销 · Esc 退出</div>
+        <div id="place-tip" class="tip-top accent" hidden>点击场景表面放置物体 · Esc 退出</div>
+        <div id="fov-note" class="tip-right" hidden>鱼眼视野（FOV &gt; 120°）：3D 物体已启用鱼眼投影，可正常显示；如需编辑请调回 120° 以内</div>
+        <div class="group overlay-bar" id="fly-speed-group" title="飞行模式移动速度（米/秒）" hidden>
+          <span class="group-label">飞行速度</span>
+          <input id="fly-speed-slider" type="range" min="1" max="40" step="1" value="4" />
+          <span id="fly-speed-value">4 m/s</span>
+        </div>
+        <div id="fov-preview" inert hidden>
+          <span>FOV</span>
+          <input type="range" />
+          <output></output>
+        </div>
+        <div id="hud">
+          <div id="progress-wrap"><div id="progress-bar"></div></div>
+          <div id="status">加载中…</div>
+        </div>
+        <div id="move-pad" hidden>
+          <button data-x="0" data-z="1">前</button>
+          <button data-x="-1" data-z="0">左</button>
+          <button data-x="1" data-z="0">右</button>
+          <button data-x="0" data-z="-1">后</button>
+        </div>
+      </div>
+
+      <aside id="sidebar">
+        <h2>检查点</h2>
+        <p class="hint">保存当前视角，点击即可平滑回到该位置检查。</p>
+        <div class="row">
+          <input id="cp-title" type="text" placeholder="检查点名称（可选）" />
+          <button id="btn-add-cp">+ 保存视角</button>
+        </div>
+        <ol id="cp-list"></ol>
+        <div class="row io">
+          <button id="btn-export" title="导出检查点与 3D 物体">导出</button>
+          <button id="btn-import" title="导入检查点与 3D 物体">导入</button>
+          <input id="import-input" type="file" accept=".json" hidden />
+        </div>
+        <div class="row io">
+          <button id="btn-tour">巡航</button>
+          <label class="chk"><input id="chk-perf" type="checkbox" /> 性能模式</label>
+        </div>
+
+        <section id="objects-section" class="locked">
+          <div class="section-head">
+            <h2 class="section-sep">3D 物体</h2>
+            <button id="btn-edit-mode" title="物体编辑模式：添加 / 选择 / 拖动 / 改大小旋转 3D 物体">物体编辑</button>
+          </div>
+          <p class="hint" id="objects-lock-hint">点击「物体编辑」进入编辑模式后可添加、选中、拖动。</p>
+          <div class="row">
+            <select id="obj-type" title="选择要摆放的几何体"></select>
+            <button id="btn-place-mode" title="开启后左键点击场景表面放置物体">点击放置</button>
+          </div>
+          <div class="row">
+            <span class="field-label">颜色</span>
+            <div id="obj-palette" class="palette"></div>
+          </div>
+          <div class="row io">
+            <button id="btn-place-center" title="在视野中心（命中表面）放置">视野中心放置</button>
+            <button id="btn-obj-clear" title="清空所有 3D 物体">清空</button>
+          </div>
+          <ol id="obj-list"></ol>
+          <div class="row io">
+            <button id="btn-import-csv" title="从 CSV 导入 3D 物体（替换当前物体，兼容 KylinGSFPV 导出）">导入 CSV</button>
+            <button id="btn-export-csv" title="导出 3D 物体为 CSV（列表有勾选时只导出勾选项，否则导出全部）">导出 CSV</button>
+            <input id="import-csv-input" type="file" accept=".csv,text/csv" hidden />
+          </div>
+          <div class="row io compact">
+            <button id="btn-obj-undo" title="撤销（Ctrl+Z）" disabled>撤销</button>
+            <button id="btn-obj-redo" title="重做（Ctrl+Shift+Z / Ctrl+Y）" disabled>重做</button>
+            <button id="btn-obj-dup" title="复制选中物体（Ctrl+D）">复制</button>
+            <label class="chk snap-lock" title="开启后拖动位置 / 缩放 / 旋转按步进吸附"><input id="chk-snap" type="checkbox" /> 吸附</label>
+          </div>
+          <div id="obj-editor" hidden>
+            <div class="row"><input id="obj-name" type="text" placeholder="物体名称（也可在列表双击改名）" title="物体名称" /></div>
+            <div class="row gizmo-modes" role="group" aria-label="操作手柄模式">
+              <span class="field-label">操作</span>
+              <button data-gizmo="translate" class="gizmo-btn active" title="位置（G）：拖动坐标轴箭头移动物体">位置</button>
+              <button data-gizmo="scale" class="gizmo-btn" title="大小（S）：拖动坐标轴末端方块缩放">大小</button>
+              <button data-gizmo="rotate" class="gizmo-btn" title="旋转（R）：拖动彩色圆环旋转">旋转</button>
+              <button id="btn-scale-uniform" class="gizmo-btn toggle" title="等比缩放：拖任一轴时三轴同时缩放" aria-pressed="false">等比</button>
+            </div>
+            <div class="row"><span class="field-label">位置</span>
+              <label class="axis-field"><span class="axis-tag ax-x">X</span><input class="num" id="obj-px" type="number" step="0.05" title="位置 X（红轴）" /></label>
+              <label class="axis-field"><span class="axis-tag ax-y">Y</span><input class="num" id="obj-py" type="number" step="0.05" title="位置 Y（绿轴）" /></label>
+              <label class="axis-field"><span class="axis-tag ax-z">Z</span><input class="num" id="obj-pz" type="number" step="0.05" title="位置 Z（蓝轴）" /></label>
+            </div>
+            <div class="row"><span class="field-label">旋转°</span>
+              <label class="axis-field"><span class="axis-tag ax-x">X</span><input class="num" id="obj-rx" type="number" step="5" title="绕 X 轴旋转（红环）" /></label>
+              <label class="axis-field"><span class="axis-tag ax-y">Y</span><input class="num" id="obj-ry" type="number" step="5" title="绕 Y 轴旋转（绿环）" /></label>
+              <label class="axis-field"><span class="axis-tag ax-z">Z</span><input class="num" id="obj-rz" type="number" step="5" title="绕 Z 轴旋转（蓝环）" /></label>
+            </div>
+            <div class="row"><span class="field-label">缩放</span>
+              <label class="axis-field"><span class="axis-tag ax-x">X</span><input class="num" id="obj-sx" type="number" step="0.05" min="0.001" title="缩放 X（红轴）" /></label>
+              <label class="axis-field"><span class="axis-tag ax-y">Y</span><input class="num" id="obj-sy" type="number" step="0.05" min="0.001" title="缩放 Y（绿轴）" /></label>
+              <label class="axis-field"><span class="axis-tag ax-z">Z</span><input class="num" id="obj-sz" type="number" step="0.05" min="0.001" title="缩放 Z（蓝轴）" /></label>
+            </div>
+            <div class="row">
+              <span class="field-label">颜色</span>
+              <input id="obj-edit-color" type="color" title="颜色" />
+              <span class="field-label">透明</span>
+              <input id="obj-opacity" type="range" min="0.1" max="1" step="0.05" title="不透明度" />
+            </div>
+            <div class="row io">
+              <button id="btn-obj-del" title="删除选中的物体（Delete 键）">删除此物体</button>
+            </div>
+          </div>
+          <p class="hint">选中物体后显示三轴手柄与透明线框框架；拖箭头移动（位置）、方块缩放（大小）、圆环旋转（旋转），拖动时框架与坐标实时变化。快捷键：G / R / S 切模式，X / Y / Z 轴锁整物体拖动，F 聚焦，Ctrl+D 复制，Ctrl+Z 撤销，Delete 删除。Shift+点击物体或勾选列表项 = 多选（导出 CSV 只导出勾选项）。</p>
+        </section>
+        <div id="error" role="alert"></div>
+      </aside>
+    </main>
+  </div>
+  <div id="changelog-modal" class="modal" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="changelog-title">
+      <div class="modal-head">
+        <h2 id="changelog-title">更新记录 <span class="modal-sub">KylinGSstage</span></h2>
+        <button id="btn-changelog-close" type="button" title="关闭（Esc）" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body" id="changelog-body"></div>
+    </div>
+  </div>
+  <div id="ss-dialog" class="modal" hidden>
+    <div class="modal-panel ss-panel" role="dialog" aria-modal="true" aria-labelledby="ss-title">
+      <div class="modal-head">
+        <h2 id="ss-title">打开在线场景 <span class="modal-sub" id="ss-sub">按场景 ID / 链接</span></h2>
+        <button id="btn-ss-close" type="button" title="关闭（Esc）" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <p id="ss-hint" class="hint">粘贴 SuperSplat 场景 ID 或链接，例如 <code>39e63ce9</code>、<code>https://superspl.at/scene/39e63ce9</code> 或 <code>https://superspl.at/view?id=39e63ce9</code>。点云从 SuperSplat 公共 CDN 直接加载，版本目录自动识别；加载后也可用 <code>?scene=&lt;ID&gt;</code> 直接打开。</p>
+        <div class="row">
+          <input id="ss-input" type="text" placeholder="场景 ID 或链接" spellcheck="false" autocomplete="off" />
+        </div>
+        <p id="ss-status" class="hint" role="status" aria-live="polite" hidden></p>
+        <p id="ss-error" class="hint error" hidden></p>
+        <div class="row io">
+          <button id="btn-ss-load" title="解析并加载场景">加载场景</button>
+          <button id="btn-ss-cancel" title="关闭（Esc）">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
